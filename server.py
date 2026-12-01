@@ -37,6 +37,9 @@ CODEX_MODEL = os.environ.get("CODEX_MODEL", "")
 LLAMA_URL = os.environ.get("LLAMA_URL", "http://127.0.0.1:8080").rstrip("/")
 TIMEOUT = 180
 MAX_PROMPT = 20000
+SYSTEM_PROMPT = ("You write dialogue and coaching for an English speaking-practice app used by Singaporeans. "
+                 "Play the character described, follow the instructions exactly, and reply with only the requested "
+                 "JSON object: no code fences, no notes.")
 # Caps how many claude/codex processes run at once, so a burst of requests can't swamp the PC.
 CLI_SLOTS = threading.Semaphore(int(os.environ.get("MAX_PARALLEL", "8")))
 # Partner photos: put uk.jpg / us.jpg (or .png / .webp) in the partners folder.
@@ -90,8 +93,9 @@ def ask_claude(prompt):
         raise BackendError("Claude CLI not found. Install Claude Code or set CLAUDE_CMD.")
     # Neutral temp cwd so no project CLAUDE.md is loaded; tools off so it only writes text.
     with tempfile.TemporaryDirectory() as tmp:
+        # Our own system prompt replaces Claude Code's coding-assistant one, which made it refuse roleplay.
         return run([cmd, "-p", "--output-format", "text", "--tools", "", "--no-session-persistence",
-                    "--model", CLAUDE_MODEL], prompt, tmp)
+                    "--model", CLAUDE_MODEL, "--system-prompt", SYSTEM_PROMPT], prompt, tmp)
 
 
 def ask_codex(prompt):
@@ -109,7 +113,8 @@ def ask_codex(prompt):
 
 
 def ask_llama(prompt):
-    body = json.dumps({"messages": [{"role": "user", "content": prompt}], "temperature": 0.7}).encode()
+    body = json.dumps({"messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}],
+                       "temperature": 0.7}).encode()
     req = urllib.request.Request(LLAMA_URL + "/v1/chat/completions", body, {"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
@@ -189,7 +194,12 @@ class Handler(BaseHTTPRequestHandler):
         raw = ""
         try:
             raw = backend(prompt)
-            self._send(200, {"data": extract_json(raw)})
+            try:
+                data = extract_json(raw)
+            except ValueError:  # one retry: replies are occasionally cut off or wrapped in prose
+                raw = backend(prompt)
+                data = extract_json(raw)
+            self._send(200, {"data": data})
         except BackendError as e:
             self._send(502, {"error": str(e)})
         except ValueError:

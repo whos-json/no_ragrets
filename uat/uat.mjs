@@ -40,7 +40,10 @@ async function ask(prompt) {
   const body = await res.json();
   return { ok: res.ok, data: body.data, error: body.error, raw: body.raw, seconds: +((Date.now() - t) / 1000).toFixed(1) };
 }
-const load = () => JSON.parse(fs.readFileSync(stateFile, "utf8"));
+const load = () => {
+  if (!fs.existsSync(stateFile)) { console.log(JSON.stringify({ error: `No call named ${session}. Run: node uat.mjs start ${session} <uk|us> <topic>` })); process.exit(1); }
+  return JSON.parse(fs.readFileSync(stateFile, "utf8"));
+};
 const save = (s) => { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(s, null, 1)); };
 const restore = (s) => {
   ctx.__s = s;
@@ -65,6 +68,7 @@ if (cmd === "start") {
     ctx.__c = s.pending; ctx.__a = text;
     const r = await ask(run("practicePrompt(__c, __a)"));
     if (!r.ok) { out({ step: "practise", error: r.error, raw: r.raw, seconds: r.seconds }); process.exit(1); }
+    if (r.data.new_turn) { s.pending = null; save(s); out({ step: "practise", attempt: text, new_turn: true, seconds: r.seconds, note: "Not a practice attempt: the tip was dropped. Send it again with say to continue the conversation." }); process.exit(0); }
     const result = { step: "practise", attempt: text, pass: !!r.data.pass, feedback: r.data.feedback, seconds: r.seconds };
     if (r.data.pass) { s.transcript.push({ who: "them", text: s.pending.reply }); result.partnerSays = s.pending.reply; s.pending = null; }
     else result.next = "Try again with `say`, or `skip` to carry on.";
@@ -86,5 +90,5 @@ if (cmd === "start") {
   if (!s.pending) { out({ step: "skip", note: "nothing pending" }); process.exit(0); }
   s.transcript.push({ who: "them", text: s.pending.reply });
   const reply = s.pending.reply; s.pending = null; save(s);
-  out({ step: "skip", partnerSays: reply });
+  out({ step: "skip", partnerSays: reply, seconds: 0 });
 } else { console.error("unknown command " + cmd); process.exit(2); }

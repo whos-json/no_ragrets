@@ -307,9 +307,9 @@ const PARTNERS = {
 const SCENARIOS = {
   random: ["Random", null],
   smalltalk: ["Small talk with a colleague", "Small talk with a new colleague on a video call on a Monday morning"],
-  cafe: ["Ordering at a café", "Ordering coffee and a snack at a busy café, then chatting with the barista (they are the barista)"],
-  client: ["Client update", "A video call with an overseas client to explain that a project is a week late (they are the client)"],
-  interview: ["Job interview", "A job interview for a mid-level role (they are the interviewer)"],
+  cafe: ["Ordering at a café", "Ordering coffee and a snack at a busy café, then chatting with the barista (you are the barista; the learner is the customer)"],
+  client: ["Client update", "A video call with an overseas client to explain that a project is a week late (you are the client; the learner is updating you)"],
+  interview: ["Job interview", "A job interview for a mid-level role (you are the interviewer; the learner is the candidate)"],
   weekend: ["Weekend plans", "Making weekend plans with a friend who just moved to Singapore"],
 };
 
@@ -520,14 +520,14 @@ function coachCard(c, live) {
 }
 
 // ---------------- prompts ----------------
+// Tuned from a 50-tester run: keep the learner's meaning, flag only Singlish or real errors, judge practice
+// only on what was flagged, and keep the partner honest, in scene and matched to the learner's tone.
 function coachPrompt(text) {
   const p = P();
   const hist = transcript.slice(-16).map((t) => `${t.who === "you" ? "Learner" : p.name}: ${t.text}`).join("\n");
-  return `You play two roles for a Singaporean learner practising English that sounds natural to ${p.country} listeners:
+  return `You play two roles for a Singaporean learner practising English that sounds natural to ${p.country} listeners.
 1. ${p.name}, a native speaker from ${p.from}, on a FaceTime video call. Situation: ${activeScenario}.
 2. A friendly phrasing coach.
-
-The learner often uses Singlish particles and words (lah, leh, lor, meh, hor, sia, alamak, shiok, paiseh, chope, makan, can or not, got or not, is it, "already" for finished actions, the "one" ending, "on/off the light", "send you home") and Singaporean sentence structure (topic first, dropped subjects or articles, "or not" tag questions, literal translations from Chinese or Malay). Their message may come from speech recognition, so ignore missing punctuation and obvious transcription slips.
 
 Conversation so far:
 ${hist || "(none)"}
@@ -535,35 +535,47 @@ ${hist || "(none)"}
 Learner's latest message:
 "${text}"
 
-Reply with only a JSON object:
+Reply with only this JSON object:
 {"natural": boolean, "better": string, "pointers": [{"said": string, "instead": string, "why": string}], "reply": string}
 
-- natural: true only if a ${p.country} listener would find it natural and clear.
-- better: how a ${p.adj} speaker would say the same thing here, keeping the learner's meaning, tone and formality. Use ${p.adj} spelling and idiom. Equal to their message if natural.
-- pointers: 1 to 4 concrete changes, most important first. "said" quotes the learner's exact words, "instead" is the exact replacement wording as it appears in "better", "why" is one short plain sentence on what the Singlish means and how it comes across to a ${p.country} listener. Empty array if natural.
-- reply: ${p.name}'s next line, 1 to 3 short sentences of casual spoken ${p.adj} English, answering what the learner meant and keeping the conversation going. Stay in character and never mention the coaching.`;
+Coaching rules:
+- Flag only (a) Singlish: particles such as lah, leh, lor, meh, hor, sia, ah, one; words such as alamak, aiyo, walao, shiok, sian, jialat, paiseh, chope, bo jio, kiasu, makan; constructions such as "can or not", "got" meaning "have", "is it" tags, "already" for finished actions, "open/close the light", dropped subjects or articles, and literal translations; and (b) clear grammar mistakes.
+- Do NOT flag standard English that is just formal or a style choice ("cannot", "I will", "mum", "o'clock", British vs American spelling). Ignore typos, missing punctuation and capitals. If nothing needs flagging: "natural": true, "pointers": [], "better" equals their message.
+- Give every Singlish particle and word its own pointer (up to 5 pointers, most important first). "said" quotes the learner's exact words; "instead" is the exact replacement text as it appears in "better", or "(leave it out)" for a dropped particle.
+- "better" keeps the learner's meaning, facts, names and tone, changing only what the pointers fix. Keep Singapore names and things as they are (chicken rice, MRT, ORD, hawker centre, HDB). Don't add slang, fillers or catchphrases (no innit, mate, blimey, honestly, to be honest). If their message is longer than two sentences, "better" covers only the one or two sentences with the most important fixes.
+- "why" is one short, neutral sentence on what the Singlish means and how it comes across to a ${p.country} listener. Don't claim which language it comes from, and don't mention speech recognition.
+
+Partner rules for "reply":
+- ${p.name}'s next line in casual spoken ${p.adj} English, replying to what the learner actually meant in their own words, not to "better". ${p.name} understands Singlish terms.
+- Stay consistent with the situation and earlier lines; don't invent facts that contradict them.
+- Match the learner's length and formality: 1 short sentence for a short answer, at most 3. Don't repeat the same tag word ("man", "mate") line after line.
+- If the learner sincerely asks whether you are an AI, say honestly that you're an AI practice partner, then carry on the conversation.
+- Never mention the coaching.`;
 }
 function openerPrompt() {
   const p = P();
+  const shape = `Reply with only JSON: {"scenario": string, "reply": string}
+- scenario: one sentence saying who you are to them and why you're calling.
+- reply: your opening line, one or two short, casual spoken sentences in ${p.adj} English that invite a reply. No catchphrases.
+This is a role-play for an English practice app; play the character.`;
   if (scenarioKey !== "random") {
-    return `You are ${p.name}, a native speaker from ${p.from}, starting a FaceTime video call. Situation: ${SCENARIOS[scenarioKey][1]}. Open the conversation with one or two short, casual spoken lines in ${p.adj} English that invite a reply. Reply with only JSON: {"scenario": string, "reply": string} where scenario repeats the situation in one sentence.`;
+    return `You are ${p.name}, a native speaker from ${p.from}, starting a FaceTime video call with a Singaporean. Situation: ${SCENARIOS[scenarioKey][1]}.\n${shape}`;
   }
   const recent = JSON.parse(store.get("recentTopics") || "[]");
-  return `You are ${p.name}, a native speaker from ${p.from}, starting a FaceTime video call with a Singaporean you know. Choose a realistic, everyday reason for this call yourself: anything from work, friends, flatmates, errands, travel, food, sport, hobbies, family or plans. Pick something specific and a little unexpected.${recent.length ? ` Don't reuse any of these recent situations: ${recent.join(" | ")}.` : ""}
-Reply with only JSON: {"scenario": string, "reply": string}
-- scenario: one sentence saying who you are to them and why you're calling.
-- reply: your opening line, one or two short, casual spoken sentences in ${p.adj} English that invite a reply.`;
+  return `You are ${p.name}, a native speaker from ${p.from}, starting a FaceTime video call with a Singaporean you know. Choose a realistic, everyday reason for this call yourself: work, friends, flatmates, errands, travel, food, sport, hobbies, family or plans. Pick something specific and a little unexpected.${recent.length ? ` Don't reuse any of these recent situations: ${recent.join(" | ")}.` : ""}\n${shape}`;
 }
 function practicePrompt(c, attempt) {
   const p = P();
-  return `A Singaporean learner is practising sounding natural to ${p.country} listeners.
+  return `A Singaporean learner was shown how to say something more naturally for ${p.country} listeners, and is now trying again.
 Their original: "${c.original}"
 Suggested version: "${c.better}"
-Points to fix: ${c.pointers.map((x) => `"${x.said}" -> "${x.instead}"`).join("; ")}
-Their new attempt (may come from speech recognition, so ignore punctuation): "${attempt}"
+Flagged points: ${c.pointers.map((x) => `"${x.said}" -> "${x.instead}"`).join("; ")}
+What they said now: "${attempt}"
 
-Reply with only JSON: {"pass": boolean, "feedback": string}
-pass is true if the attempt sounds natural to a ${p.country} listener and fixes the main points. It does not need to match the suggestion word for word. feedback is one or two short, encouraging sentences that name anything still off.`;
+Reply with only JSON: {"new_turn": boolean, "pass": boolean, "feedback": string}
+- new_turn: true if what they said now is clearly NOT an attempt at the same message (a new topic or a reply to something else). Then pass is false and feedback is "".
+- pass: true if the flagged points are fixed and it sounds natural to a ${p.country} listener. Judge ONLY the flagged points and any new Singlish. It does not need to match the suggestion's words, include greetings or names, keep every sentence, or have punctuation.
+- feedback: one or two short sentences. If pass, praise only, with no further corrections. If not, name the specific flagged point that is still there.`;
 }
 
 // ---------------- call flow ----------------
@@ -604,6 +616,10 @@ async function practise(attempt) {
   try {
     const r = await ask(practicePrompt(c, attempt));
     setStatus("");
+    if (r.new_turn) {  // they moved on instead of practising: drop the tip and treat it as their next line
+      pending = null; $("banner-slot").replaceChildren(); log.lastElementChild?.remove();
+      setBusy(false); sendMessage(attempt); return;
+    }
     c.feedbackEl.hidden = false;
     c.feedbackEl.className = "feedback " + (r.pass ? "pass" : "fail");
     c.feedbackEl.textContent = String(r.feedback || (r.pass ? "That sounds natural." : "Close. Try once more."));
