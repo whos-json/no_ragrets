@@ -162,13 +162,35 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _send_range(self, data, ctype):
+        # Browsers fetch video in byte ranges; without this, looping and seeking stall.
+        m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+        if not m or (not m.group(1) and not m.group(2)):
+            self.send_response(200); start, end = 0, len(data) - 1
+        else:
+            if m.group(1):
+                start, end = int(m.group(1)), int(m.group(2) or len(data) - 1)
+            else:  # suffix range: last N bytes
+                start, end = max(0, len(data) - int(m.group(2))), len(data) - 1
+            end = min(end, len(data) - 1)
+            if start > end:
+                self.send_response(416); self.send_header("Content-Range", f"bytes */{len(data)}"); self.end_headers(); return
+            self.send_response(206); self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+        self.send_header("Content-Type", ctype); self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1)); self.end_headers()
+        self.wfile.write(data[start:end + 1])
+
     def do_GET(self):
         if not self._local():
             return self._send(403, {"error": "forbidden"})
         if self.path in ("/", "/index.html"):
             return self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
-        if self.path == "/face.js":
-            return self._send(200, (HERE / "face.js").read_bytes(), "text/javascript; charset=utf-8")
+        parts = self.path.split("?")[0].split("/")
+        if len(parts) == 4 and parts[1] == "partner-video":
+            f = HERE / "partners" / f"{parts[2]}-{parts[3]}.mp4"
+            if parts[2] in ("uk", "us") and parts[3] in ("listen", "talk") and f.is_file():
+                return self._send_range(f.read_bytes(), "video/mp4")
+            return self._send(404, {"error": "no video"})
         if self.path.split("?")[0] in ("/partner-photo/uk", "/partner-photo/us"):
             key = self.path.split("?")[0].rsplit("/", 1)[1]
             for ext, ctype in PHOTO_TYPES.items():

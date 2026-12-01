@@ -15,9 +15,18 @@ You talk the way you normally would, Singlish and all. When something would soun
 
 Use Chrome or Edge: talking and the partner's voice use the browser's built-in speech features. You can also type in the chat.
 
-## Partner photos
+## Partner video and photos
 
-Put pictures in the `partners` folder as `uk.jpg` and `us.jpg` (`.png` and `.webp` work too). They fill the call screen. You can also pick one in the app with **Photo › Choose…**. Photos are ignored by git, so they stay on your PC.
+For a real video call, put two short looping clips per partner in the `partners` folder:
+
+- `uk-listen.mp4` and `uk-talk.mp4` for Oliver
+- `us-listen.mp4` and `us-talk.mp4` for Jake
+
+The listening loop plays while you talk; the app fades to the talking loop while the partner speaks. Portrait clips around 540x960, 6–12 seconds, H.264 with no audio work well. Free stock footage from [Pexels](https://www.pexels.com/search/videos/man%20video%20call/) is a good source; the ones used during development were "A Man in a Video Call" by MART PRODUCTION and "Man in Front of a Laptop" by Katrin Bolovtsova.
+
+Without clips, the app shows a still picture: `uk.jpg` and `us.jpg` (`.png` and `.webp` work too), or one picked in the app with **Photo › Choose…**. The pictures are also the contact avatars.
+
+Everything in `partners` except its README is ignored by git, so clips and photos stay on your PC.
 
 ## Settings
 
