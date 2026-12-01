@@ -1,0 +1,6 @@
+# Partner photos stay on this PC.
+partners/*
+!partners/README.md
+# Test call transcripts.
+uat/sessions/
+__pycache__/
