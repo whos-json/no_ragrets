@@ -75,16 +75,27 @@ def llama_ok():
 
 
 def run(args, prompt, cwd):
-    try:
-        with CLI_SLOTS:
-            r = subprocess.run(args, input=prompt, capture_output=True, text=True, encoding="utf-8",
-                               errors="replace", cwd=cwd, timeout=TIMEOUT)
-    except subprocess.TimeoutExpired:
-        raise BackendError(f"{Path(args[0]).stem} took longer than {TIMEOUT} s.")
-    if r.returncode:
-        detail = (r.stderr or r.stdout).strip()[-400:]
-        raise BackendError(f"{Path(args[0]).stem} exited with code {r.returncode}: {detail}")
-    return r.stdout
+    name = Path(args[0]).stem
+    with CLI_SLOTS:
+        try:
+            proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    text=True, encoding="utf-8", errors="replace", cwd=cwd)
+        except OSError as e:
+            raise BackendError(f"Couldn't start {name}: {e}")
+        try:
+            out, err = proc.communicate(prompt, timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            # On Windows a .cmd shim's child (node) outlives killing cmd.exe; kill the whole tree.
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+            else:
+                proc.kill()
+            proc.communicate()
+            raise BackendError(f"{name} took longer than {TIMEOUT} s.")
+    if proc.returncode:
+        detail = (err or out).strip()[-400:]
+        raise BackendError(f"{name} exited with code {proc.returncode}: {detail}")
+    return out
 
 
 def ask_claude(prompt):
@@ -92,7 +103,7 @@ def ask_claude(prompt):
     if not cmd:
         raise BackendError("Claude CLI not found. Install Claude Code or set CLAUDE_CMD.")
     # Neutral temp cwd so no project CLAUDE.md is loaded; tools off so it only writes text.
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:  # the CLI can leave a helper holding it on Windows
         # Our own system prompt replaces Claude Code's coding-assistant one, which made it refuse roleplay.
         return run([cmd, "-p", "--output-format", "text", "--tools", "", "--no-session-persistence",
                     "--model", CLAUDE_MODEL, "--system-prompt", SYSTEM_PROMPT], prompt, tmp)
@@ -102,14 +113,16 @@ def ask_codex(prompt):
     cmd = codex_cmd()
     if not cmd:
         raise BackendError("Codex CLI not found. Install it (npm i -g @openai/codex) or set CODEX_CMD.")
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:  # the CLI can leave a helper holding it on Windows
         last = Path(tmp) / "last.txt"
         args = [cmd, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never",
                 "--output-last-message", str(last)]
         if CODEX_MODEL:
             args += ["-m", CODEX_MODEL]
-        out = run(args + ["-"], prompt, tmp)  # "-" = read the prompt from stdin
-        return last.read_text(encoding="utf-8") if last.is_file() else out
+        run(args + ["-"], prompt, tmp)  # "-" = read the prompt from stdin
+        if not last.is_file():
+            raise BackendError("Codex finished without writing a reply.")
+        return last.read_text(encoding="utf-8")
 
 
 def ask_llama(prompt):
@@ -119,10 +132,14 @@ def ask_llama(prompt):
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             data = json.load(r)
+    except urllib.error.HTTPError as e:
+        raise BackendError(f"llama.cpp returned HTTP {e.code}: {e.read()[:300].decode('utf-8', 'replace')}")
     except urllib.error.URLError as e:
         raise BackendError(f"Can't reach llama.cpp at {LLAMA_URL}. Start llama-server first. ({e.reason})")
+    except (OSError, ValueError) as e:  # read timeout, reset connection, or a body that isn't JSON
+        raise BackendError(f"llama.cpp didn't send a usable response ({e}).")
     try:
-        return data["choices"][0]["message"]["content"]
+        return data["choices"][0]["message"]["content"] or ""
     except (KeyError, IndexError, TypeError):
         raise BackendError("llama.cpp sent an unexpected response.")
 
@@ -131,24 +148,26 @@ BACKENDS = {"claude": ask_claude, "codex": ask_codex, "llama": ask_llama}
 
 
 def extract_json(text):
-    """Pull one JSON value out of a model reply: whole text, a ``` fence, or first {..} span."""
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()  # reasoning models on llama.cpp
-    candidates = [text]
-    fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
-    if fence:
-        candidates.append(fence.group(1))
-    start, end = text.find("{"), text.rfind("}")
-    if 0 <= start < end:
-        candidates.append(text[start:end + 1])
-    for c in candidates:
+    """Pull one JSON object out of a model reply: the whole text, or the first object that decodes anywhere in it."""
+    text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()  # reasoning models on llama.cpp
+    try:
+        return json.loads(text)
+    except ValueError:
+        pass
+    decoder = json.JSONDecoder()
+    for m in re.finditer(r"\{", text):  # also finds the object inside a ```json fence
         try:
-            return json.loads(c)
+            value, _ = decoder.raw_decode(text, m.start())
         except ValueError:
-            pass
+            continue
+        if isinstance(value, dict):
+            return value
     raise ValueError("no JSON in reply")
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 30  # seconds a client may take to send its request
+
     def _local(self):
         # Only answer requests addressed to this machine (blocks DNS-rebinding pages).
         return self.headers.get("Host", "").rsplit(":", 1)[0] in ("localhost", "127.0.0.1")
@@ -209,7 +228,10 @@ class Handler(BaseHTTPRequestHandler):
                 not self.headers.get("Content-Type", "").startswith("application/json"):
             return self._send(403, {"error": "forbidden"})
         try:
-            req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= 256 * 1024:
+                return self._send(413, {"error": "Request too large."})
+            req = json.loads(self.rfile.read(size))
             backend, prompt = BACKENDS[req["backend"]], str(req["prompt"])[:MAX_PROMPT]
         except (ValueError, KeyError, TypeError):
             return self._send(400, {"error": "Bad request."})
@@ -226,6 +248,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(502, {"error": str(e)})
         except ValueError:
             self._send(502, {"error": "The model's reply wasn't valid JSON. Try again.", "raw": raw[:500]})
+        except Exception as e:  # never drop the connection: the page would wrongly say the app isn't running
+            self._send(500, {"error": f"Something went wrong in the app ({type(e).__name__}: {e})."})
 
     def log_message(self, fmt, *args):
         if self.path.startswith("/api/ask"):
@@ -237,6 +261,15 @@ def selftest():
     assert extract_json('```json\n{"a": 2}\n```') == {"a": 2}
     assert extract_json('Sure! {"a": 3} hope that helps') == {"a": 3}
     assert extract_json('<think>{"x": 0} hmm</think>{"a": 4}') == {"a": 4}
+    assert extract_json('{"a": 5} see {x}') == {"a": 5}
+    assert extract_json('Use {braces} like this: ```json\n{"a": 6}\n```') == {"a": 6}
+    assert extract_json('{"a": "has } and { inside"}') == {"a": "has } and { inside"}
+    for bad in ("", None, '{"a": 1'):
+        try:
+            extract_json(bad)
+            raise AssertionError(f"should have failed: {bad!r}")
+        except ValueError:
+            pass
     try:
         extract_json("no json here")
         raise AssertionError("should have failed")
@@ -249,7 +282,14 @@ if __name__ == "__main__":
     if "--selftest" in sys.argv:
         selftest()
         sys.exit()
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    class Server(ThreadingHTTPServer):
+        allow_reuse_address = False  # on Windows, True lets a second copy silently share the port
+
+    try:
+        server = Server(("127.0.0.1", PORT), Handler)
+    except OSError:
+        print(f"Port {PORT} is already in use. Close the other No Ragrets window (or set PORT), then try again.")
+        sys.exit(1)
     url = f"http://localhost:{PORT}"
     print(f"No Ragrets running at {url}  (Ctrl+C to stop)")
     print(f"  Claude CLI: {claude_cmd() or 'not found'}  model={CLAUDE_MODEL}")

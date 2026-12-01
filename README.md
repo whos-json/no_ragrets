@@ -36,7 +36,7 @@ Set these as environment variables before `start.bat` (all optional):
 |---|---|---|
 | `PORT` | `8765` | Port for the app |
 | `CLAUDE_MODEL` | `haiku` | Model for the Claude CLI (`sonnet` coaches better but is slower) |
-| `CLAUDE_CMD` / `CODEX_CMD` | found on PATH | Path to the CLI if it isn't on PATH |
+| `CLAUDE_CMD` / `CODEX_CMD` | found on PATH (Claude also checks `~\.local\bin`) | Path to the CLI if it isn't found |
 | `CODEX_MODEL` | Codex default | Model for the Codex CLI |
 | `LLAMA_URL` | `http://127.0.0.1:8080` | Where `llama-server` is listening |
 | `MAX_PARALLEL` | `8` | Most CLI processes run at once |

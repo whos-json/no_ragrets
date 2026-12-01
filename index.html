@@ -58,11 +58,13 @@ svg { display: block; }
   .bezel-top { height: 5.5cqh; } .speaker { display: none; }
   .bezel-bottom { height: 6.5cqh; } .home { width: 6%; }
 }
-@media (max-width: 500px) {
+@media (max-width: 500px), (pointer: coarse) and (max-height: 500px) {
   body { display: block; }
   .phone { width: 100vw; height: 100dvh; aspect-ratio: auto; border-radius: 0; box-shadow: none; background: #000; }
   .screen { margin-inline: 0; }
-  .phone::after, .bezel-top, .bezel-bottom { display: none; }
+  .phone::after, .bezel-top, .bezel-bottom, .statusbar { display: none; }
+  .top { top: max(14px, env(safe-area-inset-top)); }
+  .tray { bottom: max(14px, env(safe-area-inset-bottom)); }
 }
 
 /* ---------- video layer ---------- */
@@ -106,12 +108,12 @@ video.photo { animation: none !important; transition: opacity .25s; }
 
 .status { position: absolute; top: 160px; left: 50%; translate: -50% 0; z-index: 5; padding: 5px 12px; border-radius: 999px; font-size: 13px;
   background: rgba(0,0,0,.45); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); white-space: nowrap; }
-.caption { position: absolute; left: 12px; right: 114px; bottom: 120px; z-index: 5; padding: 10px 14px; border-radius: 16px; text-align: center;
+.caption { position: absolute; left: 12px; right: 114px; bottom: 120px; max-height: calc(100% - 190px); overflow-y: auto; z-index: 5; padding: 10px 14px; border-radius: 16px; text-align: center;
   font-size: 16px; background: rgba(0,0,0,.5); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); overflow-wrap: anywhere; }
 .caption b { font-weight: 600; color: var(--label-2); }
 
 /* Coach tip: an iOS notification banner. */
-.coach { position: absolute; top: 82px; left: 10px; right: 10px; z-index: 10; padding: 12px 14px; border-radius: 22px; color: #000;
+.coach { position: absolute; top: 82px; max-height: calc(100% - 220px); overflow-y: auto; left: 10px; right: 10px; z-index: 10; padding: 12px 14px; border-radius: 22px; color: #000;
   background: rgba(245,245,247,.86); backdrop-filter: blur(24px) saturate(1.8); -webkit-backdrop-filter: blur(24px) saturate(1.8);
   box-shadow: 0 8px 30px rgba(0,0,0,.3); display: flex; flex-direction: column; gap: 6px; animation: drop .35s cubic-bezier(.2,.9,.3,1.2); }
 @keyframes drop { from { translate: 0 -30px; opacity: 0 } }
@@ -212,7 +214,7 @@ mark { background: rgba(255,214,10,.55); color: inherit; border-radius: 4px; pad
   .seg button { padding: 4px 8px; font-size: 12px; }
   .footnote { font-size: 12px; margin-top: -2px; }
   .lobby-actions { padding-top: 4px; }
-  .lobby-actions .ctl { font-size: 12px; }
+  .lobby .lobby-actions .ctl { font-size: 12px; }
   .round.call { width: 54px; height: 54px; }
 }
 .lobby-actions .ctl { font-size: 13px; }
@@ -238,7 +240,7 @@ mark { background: rgba(255,214,10,.55); color: inherit; border-radius: 4px; pad
     <div class="pip"><video id="selfview" autoplay muted playsinline hidden></video><span id="pip-off">Camera off</span></div>
     <div class="status" id="status" role="status" hidden></div>
     <div class="caption" id="caption" aria-live="polite" hidden></div>
-    <div id="banner-slot"></div>
+    <div id="banner-slot" aria-live="polite"></div>
 
     <div class="tray" id="tray" hidden>
       <div class="ctl"><button type="button" class="round" id="chat-btn" aria-label="Open chat"></button><span>chat</span></div>
@@ -250,7 +252,7 @@ mark { background: rgba(255,214,10,.55); color: inherit; border-radius: 4px; pad
     <section class="sheet" id="sheet" aria-label="Chat" aria-hidden="true">
       <div class="grabber"></div>
       <div class="sheet-head"><span class="text-btn" aria-hidden="true" style="visibility:hidden">Done</span><strong>Chat</strong><button type="button" class="text-btn" id="sheet-done">Done</button></div>
-      <div class="log" id="log"><p class="empty">Your conversation and every tip show up here.</p></div>
+      <div class="log" id="log" role="log"><p class="empty">Your conversation and every tip show up here.</p></div>
       <form class="composer" id="composer-form">
         <input id="composer" autocomplete="off" placeholder="Message" aria-label="Your message">
         <button type="submit" class="send" id="send" aria-label="Send"></button>
@@ -316,10 +318,14 @@ const SCENARIOS = {
 
 const $ = (id) => document.getElementById(id);
 const screen = $("screen"), log = $("log"), composer = $("composer"), caption = $("caption"), statusEl = $("status"), sheet = $("sheet");
-const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch { return false; } },
+  list(k) { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } },
+};
 
 let backend = store.get("backend") || "claude";
-let partnerKey = store.get("partner") || "uk", scenarioKey = "random", activeScenario = "";
+let partnerKey = ["uk", "us"].includes(store.get("partner")) ? store.get("partner") : "uk", scenarioKey = "random", activeScenario = "";
 let inCall = false, busy = false, callId = 0, transcript = [], pending = null, camOn = store.get("camOn") !== "0";
 let timerId = null, stream = null;
 const P = () => PARTNERS[partnerKey];
@@ -335,13 +341,14 @@ tick(); setInterval(tick, 15000);
 // ---------------- AI engine ----------------
 async function refreshEngines() {
   document.querySelectorAll("#engines button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.backend === backend)));
-  let s = {};
+  let s = null;
   try { s = await (await fetch("/api/backends")).json(); } catch {}
   document.querySelectorAll("#engines button").forEach((b) => {
-    const k = b.dataset.backend, ok = !!s[k];
+    const k = b.dataset.backend, ok = !!s?.[k];
     b.setAttribute("aria-pressed", String(k === backend));
     b.querySelector(".dot").classList.toggle("ok", ok);
-    b.title = ok ? "Ready" : k === "llama" ? `llama-server isn't answering at ${s.llamaUrl || "its URL"}` : "Not installed on this PC";
+    b.title = !s ? "Can't reach the app. Is start.bat running?" : ok ? "Ready" : k === "llama" ? `llama-server isn't answering at ${s.llamaUrl || "its URL"}` : "Not installed on this PC";
+    b.setAttribute("aria-label", `${b.textContent.trim()}: ${b.title}`);
   });
 }
 document.querySelectorAll("#engines button").forEach((b) => b.addEventListener("click", () => { backend = b.dataset.backend; store.set("backend", backend); refreshEngines(); }));
@@ -352,14 +359,15 @@ async function ask(prompt) {
   try {
     res = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ backend, prompt }) });
     body = await res.json();
-  } catch { throw new Error("Can't reach the app. Is start.bat still running?"); }
+  } catch { if (id !== callId) throw { stale: true }; throw new Error("Can't reach the app. Is start.bat still running?"); }
   if (id !== callId) throw { stale: true };
   if (!res.ok) throw new Error(body.error || "Something went wrong. Try again.");
   return body.data || {};
 }
 
 // ---------------- partner + photo ----------------
-// Photo order: one chosen in the app > partners/<uk|us>.jpg on disk > grey monogram (camera-off look).
+// Main view: partner video loops if present, else the photo (one chosen in the app > partners/<uk|us>.jpg), else a
+// grey monogram. The photo is always the contact avatar.
 function renderPartner() {
   const p = P(), key = partnerKey;
   document.querySelectorAll("#partners button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.partner === key)));
@@ -383,11 +391,14 @@ function loadVideos(key) {
     v.onloadeddata = () => {
       if (key !== partnerKey || ++ready < 2) return;
       vl.hidden = vt.hidden = false; $("photo").hidden = true; $("camoff").hidden = true;
-      vl.play().catch(() => {}); vt.play().catch(() => {});
+      if (inCall) playVideos(true);
     };
     v.onerror = () => { v.removeAttribute("src"); };
     v.src = `/partner-video/${key}/${mode}`;
   }
+}
+function playVideos(on) {
+  for (const v of [$("vid-listen"), $("vid-talk")]) if (v.getAttribute("src")) on ? v.play().catch(() => {}) : v.pause();
 }
 function showPhoto(src) {
   $("photo").hidden = !src; $("camoff").hidden = !!src;
@@ -400,16 +411,16 @@ document.querySelectorAll("#partners button").forEach((b) => b.addEventListener(
 $("photo-btn").onclick = () => $("photo-file").click();
 $("photo-clear").onclick = () => { store.set("photo-" + partnerKey, null); renderPartner(); };
 $("photo-file").onchange = async (e) => {
-  const file = e.target.files[0]; e.target.value = "";
+  const file = e.target.files[0], key = partnerKey; e.target.value = "";
   if (!file) return;
   try {
     const img = await createImageBitmap(file);
     const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
     const c = Object.assign(document.createElement("canvas"), { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-    store.set("photo-" + partnerKey, c.toDataURL("image/jpeg", 0.85));
-    if (!store.get("photo-" + partnerKey)) $("footnote").textContent = "That photo is too large to keep. Put it in the partners folder instead.";
+    const saved = store.set("photo-" + key, c.toDataURL("image/jpeg", 0.85));
     renderPartner();
+    if (!saved) $("footnote").textContent = "That photo is too large to keep. Put it in the partners folder instead.";
   } catch { $("footnote").textContent = "Couldn't open that file as a picture."; }
 };
 
@@ -419,18 +430,19 @@ function pickVoice(p) {
   const hinted = vs.filter((v) => p.voiceHints.some((n) => v.name.includes(n)));
   return hinted.find((v) => /Natural|Online/.test(v.name)) || hinted[0] || vs.find((v) => /Natural|Online|Google/.test(v.name)) || vs[0] || null;
 }
+let utterance = null; // also keeps a reference so Chromium doesn't drop onend
 function speak(text) {
   return new Promise((resolve) => {
     if (!("speechSynthesis" in window) || !text) return resolve();
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
+    const u = (utterance = new SpeechSynthesisUtterance(text));
     u.voice = pickVoice(P()); u.lang = P().lang;
-    u.onstart = () => screen.classList.add("talking");
-    u.onend = u.onerror = () => { screen.classList.remove("talking"); resolve(); };
+    u.onstart = () => { if (utterance === u) screen.classList.add("talking"); };
+    u.onend = u.onerror = () => { if (utterance === u) { utterance = null; screen.classList.remove("talking"); } resolve(); };
     speechSynthesis.speak(u);
   });
 }
-function hush() { if ("speechSynthesis" in window) speechSynthesis.cancel(); screen.classList.remove("talking"); }
+function hush() { utterance = null; if ("speechSynthesis" in window) speechSynthesis.cancel(); screen.classList.remove("talking"); }
 if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
 
 // ---------------- speech in ----------------
@@ -442,39 +454,56 @@ function toggleMic() {
   if (!SR) { addMeta("Speaking needs Chrome or Edge. Open the chat to type instead.", "err"); openSheet(true); return; }
   hush();
   rec = new SR(); rec.lang = "en-SG"; rec.interimResults = true; rec.continuous = false;
-  let finalText = "";
+  let finalText = "", interim = "";
   rec.onresult = (e) => {
-    let interim = "";
+    interim = "";
     for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript; }
     showCaption("You", (finalText + interim).trim());
   };
-  rec.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") addMeta("Microphone is blocked. Allow it from the address bar, or type in the chat.", "err"); };
-  rec.onend = () => { rec = null; updateTray(); setStatus(""); const t = finalText.trim(); if (t && inCall) userSays(t); };
+  rec.onerror = (e) => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") addMeta("Microphone is blocked. Allow it from the address bar, or type in the chat.", "err");
+    else if (e.error !== "no-speech" && e.error !== "aborted") addMeta(`Couldn't hear you (${e.error}). Try again, or type in the chat.`, "err");
+  };
+  rec.onend = () => {
+    rec = null; updateTray(); setStatus("");
+    const t = (finalText + interim).trim();
+    if (!t || !inCall) return;
+    if (busy) { composer.value = t; openSheet(true); } else userSays(t);  // keep it rather than drop it
+  };
   rec.start(); updateTray(); setStatus("Listening…");
 }
 
 // ---------------- camera ----------------
+let camReq = 0;
 async function startCamera() {
   if (!camOn || stream) return;
-  try { stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false }); $("selfview").srcObject = stream; }
-  catch { camOn = false; }
+  const my = ++camReq;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+    // The call may have ended, or the camera been switched off, while the browser was asking.
+    if (my !== camReq || !camOn || !inCall || stream) { s.getTracks().forEach((t) => t.stop()); return; }
+    stream = s; $("selfview").srcObject = s;
+  } catch {
+    if (my === camReq) { camOn = false; addMeta("Camera unavailable. The call works without it."); }
+  }
   updateTray();
 }
-function stopCamera() { stream?.getTracks().forEach((t) => t.stop()); stream = null; $("selfview").srcObject = null; updateTray(); }
+function stopCamera() { camReq++; stream?.getTracks().forEach((t) => t.stop()); stream = null; $("selfview").srcObject = null; updateTray(); }
 $("cam-btn").onclick = () => { camOn = !camOn; store.set("camOn", camOn ? "1" : "0"); camOn && inCall ? startCamera() : stopCamera(); };
 
 function updateTray() {
   const mic = $("mic-btn");
   mic.classList.toggle("live", !!rec); mic.disabled = !inCall || (busy && !rec);
-  mic.setAttribute("aria-label", rec ? "Stop talking" : "Talk"); $("mic-label").textContent = rec ? "done" : "talk";
+  mic.setAttribute("aria-label", rec ? "Done talking" : "Talk"); $("mic-label").textContent = rec ? "done" : "talk";
   const cam = $("cam-btn"); cam.classList.toggle("on", camOn); cam.setAttribute("aria-label", camOn ? "Turn camera off" : "Turn camera on");
   $("selfview").hidden = !stream; $("pip-off").hidden = !!stream;
-  $("chat-btn").classList.toggle("on", sheet.classList.contains("open"));
+  const open = sheet.classList.contains("open"), chat = $("chat-btn");
+  chat.classList.toggle("on", open); chat.setAttribute("aria-expanded", String(open)); chat.setAttribute("aria-label", open ? "Close chat" : "Open chat");
 }
 
 // ---------------- chat sheet ----------------
 function openSheet(open) {
-  sheet.classList.toggle("open", open); sheet.setAttribute("aria-hidden", String(!open));
+  sheet.classList.toggle("open", open); sheet.setAttribute("aria-hidden", String(!open)); sheet.inert = !open;
   caption.style.visibility = open ? "hidden" : ""; updateTray();
   if (open) { log.scrollTop = log.scrollHeight; if (inCall && !busy) composer.focus(); }
 }
@@ -491,19 +520,25 @@ function setBusy(b) {
   composer.disabled = $("send").disabled = !inCall || b;
   composer.placeholder = pending ? "Type the natural version" : "Message";
   updateTray();
+  if (!b && inCall && sheet.classList.contains("open")) composer.focus();
 }
 
 // ---------------- coach tip ----------------
 function markedSentence(better, pointers) {
   const p = h("p", "better");
-  const parts = pointers.map((x) => String(x.instead || "").replace(/^['’]/, "").trim()).filter((s) => s.length > 1);
+  const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const parts = pointers.map((x) => String(x.instead || "").replace(/^['’]/, "").trim())
+    .filter((t) => t.length > 1 && !t.startsWith("(")).sort((a, b) => b.length - a.length);
   let rest = better;
   while (rest) {
     let hit = null;
-    for (const s of parts) { const i = rest.toLowerCase().indexOf(s.toLowerCase()); if (i >= 0 && (!hit || i < hit.i)) hit = { i, s }; }
+    for (const t of parts) {
+      const m = new RegExp(`(^|[^\\w'’])(${esc(t)})(?![\\w])`, "i").exec(rest);
+      if (m) { const i = m.index + m[1].length; if (!hit || i < hit.i) hit = { i, len: m[2].length }; }
+    }
     if (!hit) { p.append(rest); break; }
-    p.append(rest.slice(0, hit.i), h("mark", null, rest.slice(hit.i, hit.i + hit.s.length)));
-    rest = rest.slice(hit.i + hit.s.length);
+    p.append(rest.slice(0, hit.i), h("mark", null, rest.slice(hit.i, hit.i + hit.len)));
+    rest = rest.slice(hit.i + hit.len);
   }
   return p;
 }
@@ -521,7 +556,8 @@ function coachCard(c, live) {
   const fb = h("p", "feedback"); fb.hidden = true;
   const actions = h("div", "coach-actions");
   const hear = iconBtn("pill-btn", ICON.speaker, "Hear it", "Hear it"); hear.onclick = () => speak(c.better);
-  const why = h("button", "pill-btn", "Why?"); why.type = "button"; why.onclick = () => { list.hidden = !list.hidden; why.textContent = list.hidden ? "Why?" : "Hide"; };
+  const why = h("button", "pill-btn", "Why?"); why.type = "button"; why.setAttribute("aria-expanded", "false");
+  why.onclick = () => { list.hidden = !list.hidden; why.textContent = list.hidden ? "Why?" : "Hide"; why.setAttribute("aria-expanded", String(!list.hidden)); };
   const skip = h("button", "pill-btn", "Skip"); skip.type = "button"; skip.onclick = () => finishCoach(c);
   actions.append(hear, why, skip);
   card.append(fb, actions);
@@ -549,10 +585,10 @@ Reply with only this JSON object:
 {"natural": boolean, "better": string, "pointers": [{"said": string, "instead": string, "why": string}], "reply": string}
 
 Coaching rules:
-- Flag only (a) Singlish: particles such as lah, leh, lor, meh, hor, sia, ah, one; words such as alamak, aiyo, walao, shiok, sian, jialat, paiseh, chope, bo jio, kiasu, makan; constructions such as "can or not", "got" meaning "have", "is it" tags, "already" for finished actions, "open/close the light", dropped subjects or articles, and literal translations; and (b) clear grammar mistakes.
+- Flag only (a) Singlish: particles such as lah, leh, lor, meh, hor, sia, and "ah" or "one" used as a sentence-ending particle; words such as alamak, aiyo, walao, shiok, sian, jialat, paiseh, chope, bo jio, kiasu, makan; constructions such as "can or not", "got" meaning "have", "is it" tags, "already" tacked on after a verb to mean finished ("eat already"), "open/close the light", dropped subjects or articles, and literal translations; and (b) clear grammar mistakes.
 - Do NOT flag standard English that is just formal or a style choice ("cannot", "I will", "mum", "o'clock", British vs American spelling). Ignore typos, missing punctuation and capitals. If nothing needs flagging: "natural": true, "pointers": [], "better" equals their message.
 - Give every Singlish particle and word its own pointer (up to 5 pointers, most important first). "said" quotes the learner's exact words; "instead" is the exact replacement text as it appears in "better", or "(leave it out)" for a dropped particle.
-- "better" keeps the learner's meaning, facts, names and tone, changing only what the pointers fix. Keep Singapore names and things as they are (chicken rice, MRT, ORD, hawker centre, HDB). Don't add slang, fillers or catchphrases (no innit, mate, blimey, honestly, to be honest). If their message is longer than two sentences, "better" covers only the one or two sentences with the most important fixes.
+- "better" keeps the learner's meaning, facts, names and tone, changing only what the pointers fix. Keep Singapore names and things as they are (chicken rice, MRT, ORD, hawker centre, HDB). Don't add slang, fillers or catchphrases (no innit, mate, blimey, honestly, to be honest). If their message is longer than two sentences, "better" covers only the one or two sentences with the most important fixes, and every pointer must come from those sentences.
 - "why" is one short, neutral sentence on what the Singlish means and how it comes across to a ${p.country} listener. Don't claim which language it comes from, and don't mention speech recognition.
 
 Partner rules for "reply":
@@ -565,13 +601,13 @@ Partner rules for "reply":
 function openerPrompt() {
   const p = P();
   const shape = `Reply with only JSON: {"scenario": string, "reply": string}
-- scenario: one sentence saying who you are to them and why you're calling.
+- scenario: one sentence saying who you are, who the learner is to you, and why you're calling.
 - reply: your opening line, one or two short, casual spoken sentences in ${p.adj} English that invite a reply. No catchphrases.
 This is a role-play for an English practice app; play the character.`;
   if (scenarioKey !== "random") {
     return `You are ${p.name}, a native speaker from ${p.from}, starting a FaceTime video call with a Singaporean. Situation: ${SCENARIOS[scenarioKey][1]}.\n${shape}`;
   }
-  const recent = JSON.parse(store.get("recentTopics") || "[]");
+  const recent = store.list("recentTopics");
   return `You are ${p.name}, a native speaker from ${p.from}, starting a FaceTime video call with a Singaporean you know. Choose a realistic, everyday reason for this call yourself: work, friends, flatmates, errands, travel, food, sport, hobbies, family or plans. Pick something specific and a little unexpected.${recent.length ? ` Don't reuse any of these recent situations: ${recent.join(" | ")}.` : ""}\n${shape}`;
 }
 function practicePrompt(c, attempt) {
@@ -579,7 +615,7 @@ function practicePrompt(c, attempt) {
   return `A Singaporean learner was shown how to say something more naturally for ${p.country} listeners, and is now trying again.
 Their original: "${c.original}"
 Suggested version: "${c.better}"
-Flagged points: ${c.pointers.map((x) => `"${x.said}" -> "${x.instead}"`).join("; ")}
+Flagged points: ${c.pointers.map((x) => `"${x.said}" -> "${x.instead ?? "(leave it out)"}"`).join("; ")}
 What they said now: "${attempt}"
 
 Reply with only JSON: {"new_turn": boolean, "pass": boolean, "feedback": string}
@@ -607,7 +643,7 @@ async function sendMessage(text) {
     const reply = String(r.reply || "").trim() || "Sorry, could you say that again?";
     const pointers = Array.isArray(r.pointers) ? r.pointers.filter((x) => x && x.said) : [];
     if (r.natural || !pointers.length) { addMeta(`✓ Sounds natural to ${ear()} ear`, "ok"); await partnerSays(reply); return; }
-    pending = { original: text, better: String(r.better || ""), pointers, reply };
+    pending = { original: text, better: String(r.better || "").trim() || text, pointers, reply };
     log.append(coachCard(pending, false)); log.scrollTop = log.scrollHeight;
     $("banner-slot").replaceChildren(coachCard(pending, true));
     caption.hidden = true;
@@ -626,6 +662,7 @@ async function practise(attempt) {
   try {
     const r = await ask(practicePrompt(c, attempt));
     setStatus("");
+    if (pending !== c) return;  // skipped while this was being checked
     if (r.new_turn) {  // they moved on instead of practising: drop the tip and treat it as their next line
       pending = null; $("banner-slot").replaceChildren(); log.lastElementChild?.remove();
       setBusy(false); sendMessage(attempt); return;
@@ -638,7 +675,7 @@ async function practise(attempt) {
     c.skipBtn.textContent = "Carry on anyway";
     setBusy(false);
   } catch (e) {
-    if (e.stale) return;
+    if (e.stale || pending !== c) return;
     setStatus(""); addMeta(e.message, "err"); setBusy(false);
   }
 }
@@ -680,15 +717,12 @@ async function startCall() {
     const [r] = await Promise.all([ask(openerPrompt()), sleep(3000 + Math.random() * 4000)]);
     if (id !== callId) return;
     ringing.stop(); ringing = null;
-    screen.classList.remove("calling");
+    screen.classList.remove("calling"); playVideos(true);
     const t0 = Date.now();
     $("psub").textContent = "FaceTime · 00:00";
     timerId = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); $("psub").textContent = `FaceTime · ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }, 1000);
     activeScenario = String(r.scenario || SCENARIOS[scenarioKey][1] || "A casual catch-up");
-    if (scenarioKey === "random") {
-      const recent = JSON.parse(store.get("recentTopics") || "[]");
-      store.set("recentTopics", JSON.stringify([activeScenario, ...recent].slice(0, 6)));
-    }
+    if (scenarioKey === "random" && r.scenario) store.set("recentTopics", JSON.stringify([activeScenario, ...store.list("recentTopics")].slice(0, 6)));
     addMeta("Topic: " + activeScenario);
     await sleep(900);
     if (id !== callId) return;
@@ -699,7 +733,7 @@ async function startCall() {
 function hangUp() {
   callId++; inCall = false; pending = null;
   ringing?.stop(); ringing = null; screen.classList.remove("calling");
-  rec?.abort(); rec = null; hush(); stopCamera(); clearInterval(timerId);
+  rec?.abort(); rec = null; hush(); stopCamera(); clearInterval(timerId); playVideos(false);
   $("psub").textContent = "FaceTime"; $("banner-slot").replaceChildren(); openSheet(false);
   $("lobby").hidden = false; caption.hidden = true; setStatus(""); setBusy(false);
 }
@@ -717,10 +751,15 @@ $("composer-form").addEventListener("submit", (e) => {
   composer.value = ""; userSays(t);
 });
 document.addEventListener("keydown", (e) => {
-  if (e.code === "Space" && !e.repeat && inCall && !/^(INPUT|SELECT|BUTTON|TEXTAREA)$/.test(document.activeElement?.tagName)) { e.preventDefault(); toggleMic(); }
+  if (e.code === "Space" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && inCall && !/^(INPUT|SELECT|BUTTON|TEXTAREA)$/.test(document.activeElement?.tagName)) { e.preventDefault(); toggleMic(); }
 });
 for (const [k, [label]] of Object.entries(SCENARIOS)) { const o = h("option", null, label); o.value = k; $("scenario").append(o); }
 $("scenario").onchange = (e) => { scenarioKey = e.target.value; };
+
+// On phones the on-screen keyboard shrinks the visible area; keep the chat composer above it.
+if (window.visualViewport) visualViewport.addEventListener("resize", () => {
+  document.querySelector(".phone").style.height = matchMedia("(max-width: 500px)").matches ? `${visualViewport.height}px` : "";
+});
 
 $("tray").hidden = true;
 renderPartner(); updateTray(); setBusy(false); refreshEngines();
