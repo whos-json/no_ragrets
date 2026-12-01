@@ -162,6 +162,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, {"error": "forbidden"})
         if self.path in ("/", "/index.html"):
             return self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path == "/face.js":
+            return self._send(200, (HERE / "face.js").read_bytes(), "text/javascript; charset=utf-8")
         if self.path.split("?")[0] in ("/partner-photo/uk", "/partner-photo/us"):
             key = self.path.split("?")[0].rsplit("/", 1)[1]
             for ext, ctype in PHOTO_TYPES.items():

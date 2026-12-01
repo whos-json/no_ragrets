@@ -29,18 +29,19 @@ svg { display: block; }
 
 /* Device frame. Default: iPhone 3GS (glossy black shell, chrome rim, speaker slot, home button, 2:3 screen).
    Large screens: original iPad (black bezel, aluminium rim, 4:3 screen). Real phones: full screen, no frame. */
-.phone { position: relative; height: min(880px, calc(100vh - 32px)); aspect-ratio: 62 / 115.5; display: flex; flex-direction: column; padding: 0 6.5%;
+.phone { position: relative; height: min(880px, calc(100vh - 32px)); aspect-ratio: 62 / 115.5; display: flex; flex-direction: column;
+  container-type: size; /* bezels below are sized from the phone itself (cqw/cqh), not the window */
   border-radius: 13% / 7%; background: linear-gradient(160deg, #3A3A3C 0%, #121213 22%, #050505 60%, #1B1B1D 100%);
   box-shadow: 0 0 0 3px #8E9096, 0 0 0 4px #C9CBD0, inset 0 1px 1px rgba(255,255,255,.25), 0 30px 80px rgba(0,0,0,.5); }
 .phone::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 40;
   background: linear-gradient(115deg, rgba(255,255,255,.12) 0%, rgba(255,255,255,.03) 38%, transparent 38.2%); }
-.bezel-top { height: 12.5%; display: grid; place-items: center; }
+.bezel-top { height: 13cqh; display: grid; place-items: center; }
 .speaker { width: 22%; height: 7px; border-radius: 4px; background: #1C1C1E; box-shadow: inset 0 1px 2px #000, 0 1px 0 rgba(255,255,255,.08); }
-.bezel-bottom { height: 13.5%; display: grid; place-items: center; }
+.bezel-bottom { height: 14cqh; display: grid; place-items: center; }
 .home { width: 17%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
   background: radial-gradient(circle at 50% 30%, #2A2A2C, #0B0B0C 70%); box-shadow: inset 0 0 0 1.5px #2C2C2E, 0 1px 0 rgba(255,255,255,.08); }
 .home::before { content: ""; width: 32%; aspect-ratio: 1; border: 1.5px solid #6D6E72; border-radius: 22%; }
-.screen { position: relative; flex: 1; min-height: 0; overflow: clip; background: var(--black); isolation: isolate; }
+.screen { position: relative; flex: 1; min-height: 0; margin-inline: 5cqw; overflow: clip; background: var(--black); isolation: isolate; }
 .statusbar { position: absolute; top: 0; left: 0; right: 0; height: 20px; z-index: 30; display: flex; align-items: center; justify-content: space-between;
   padding: 0 6px; font-size: 12px; font-weight: 600; background: rgba(0,0,0,.55); font-variant-numeric: tabular-nums; }
 .statusbar > span { flex: 1; display: flex; align-items: center; gap: 4px; }
@@ -51,14 +52,16 @@ svg { display: block; }
 .batt::after { content: ""; position: absolute; right: -3px; top: 2px; width: 2px; height: 4px; background: #fff; border-radius: 0 1px 1px 0; }
 .batt i { display: block; width: 80%; height: 100%; background: #fff; }
 @media (min-width: 1100px) and (min-height: 820px) {
-  .phone { height: min(1000px, calc(100vh - 40px)); aspect-ratio: 189.7 / 242.8; padding: 0 8.5%; border-radius: 6% / 4.6%;
+  .phone { height: min(1000px, calc(100vh - 40px)); aspect-ratio: 189.7 / 242.8; border-radius: 6% / 4.6%;
     background: #0A0A0B; box-shadow: 0 0 0 5px #B9BBC0, 0 0 0 7px #E3E4E7, 0 0 0 8px #8E9096, 0 30px 80px rgba(0,0,0,.5); }
-  .bezel-top { height: 8.5%; } .speaker { display: none; }
-  .bezel-bottom { height: 8.5%; } .home { width: 8%; }
+  .screen { margin-inline: 6cqw; }
+  .bezel-top { height: 5.5cqh; } .speaker { display: none; }
+  .bezel-bottom { height: 6.5cqh; } .home { width: 6%; }
 }
 @media (max-width: 500px) {
   body { display: block; }
-  .phone { width: 100vw; height: 100dvh; aspect-ratio: auto; padding: 0; border-radius: 0; box-shadow: none; background: #000; }
+  .phone { width: 100vw; height: 100dvh; aspect-ratio: auto; border-radius: 0; box-shadow: none; background: #000; }
+  .screen { margin-inline: 0; }
   .phone::after, .bezel-top, .bezel-bottom { display: none; }
 }
 
@@ -66,6 +69,8 @@ svg { display: block; }
 .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; transform-origin: 50% 40%;
   animation: drift 16s ease-in-out infinite alternate; }
 .talking .photo { animation: drift 16s ease-in-out infinite alternate, nod 1.7s ease-in-out infinite; }
+canvas.photo { animation: none !important; }
+.photo.backdrop { filter: blur(28px) brightness(.75) saturate(1.1); animation: none; scale: 1.25; }
 @keyframes drift { from { scale: 1.02 } to { scale: 1.07 } }
 @keyframes nod { 50% { translate: 0 3px } }
 .camoff { position: absolute; inset: 0; z-index: -1; background: #1C1C1E; display: grid; place-items: center; padding-bottom: 80px; }
@@ -174,7 +179,7 @@ mark { background: rgba(255,214,10,.55); color: inherit; border-radius: 4px; pad
 .lobby-head .monogram { width: 92px; height: 92px; font-size: 38px; }
 .lobby-head h1 { margin: 6px 0 0; font-size: 28px; font-weight: 600; letter-spacing: -.01em; }
 .lobby-head p { margin: 0; color: var(--label-2); font-size: 15px; }
-.group { border-radius: 12px; background: var(--group); overflow: hidden; }
+.group { flex: none; border-radius: 12px; background: var(--group); overflow: hidden; }
 .cell { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; min-height: 46px; }
 .cell + .cell { border-top: .5px solid var(--sep); }
 .cell > span, .cell > label { font-size: 16px; }
@@ -186,7 +191,7 @@ mark { background: rgba(255,214,10,.55); color: inherit; border-radius: 4px; pad
 .dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(235,235,245,.3); }
 .dot.ok { background: var(--green); }
 .cell .link { color: var(--blue); font-size: 16px; }
-.footnote { color: var(--label-2); font-size: 13px; margin: -10px 14px 0; }
+.footnote { flex: none; color: var(--label-2); font-size: 13px; margin: -4px 14px 0; }
 .lobby-actions { margin-top: auto; display: flex; justify-content: center; padding-top: 10px; }
 .lobby-actions .ctl { font-size: 13px; }
 
@@ -197,9 +202,10 @@ mark { background: rgba(255,214,10,.55); color: inherit; border-radius: 4px; pad
 <div class="phone">
   <div class="bezel-top"><div class="speaker"></div></div>
   <div class="screen" id="screen">
-    <div class="statusbar" aria-hidden="true"><span>SingTel <span class="sig"><i></i><i></i><i></i><i></i></span></span><span id="clock"></span><span><span class="batt"><i></i></span></span></div>
+    <div class="statusbar" aria-hidden="true"><span>Xingtel <span class="sig"><i></i><i></i><i></i><i></i></span></span><span id="clock"></span><span><span class="batt"><i></i></span></span></div>
 
     <img class="photo" id="photo" alt="" hidden>
+    <canvas class="photo" id="face" hidden aria-hidden="true"></canvas>
     <div class="camoff" id="camoff"><div class="monogram" id="big-mono"></div></div>
 
     <div class="top">
@@ -259,6 +265,7 @@ mark { background: rgba(255,214,10,.55); color: inherit; border-radius: 4px; pad
   <div class="bezel-bottom"><button type="button" class="home" id="home-btn" aria-label="Home (ends the call)"></button></div>
 </div>
 
+<script src="face.js"></script>
 <script>
 const ICON = {
   phone: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>',
@@ -347,6 +354,12 @@ function renderPartner() {
 }
 function showPhoto(src) {
   $("photo").hidden = !src; $("camoff").hidden = !!src;
+  // Live face: the sharp, animated face is drawn on the canvas; the photo stays behind it, blurred, as the room.
+  $("face").hidden = true; $("photo").classList.remove("backdrop");
+  if (!src) window.Face?.stop();
+  else window.Face?.show($("face"), src).then((ok) => {
+    if (ok && !$("photo").hidden) { $("face").hidden = false; $("photo").classList.add("backdrop"); }
+  });
   for (const id of ["mini", "big-mono", "lobby-mono"]) {
     const el = $(id); el.style.backgroundImage = src ? `url("${src}")` : ""; el.textContent = src ? "" : P().name[0];
   }
@@ -380,12 +393,13 @@ function speak(text) {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.voice = pickVoice(P()); u.lang = P().lang;
-    u.onstart = () => screen.classList.add("talking");
-    u.onend = u.onerror = () => { screen.classList.remove("talking"); resolve(); };
+    u.onstart = () => { screen.classList.add("talking"); window.Face?.setTalking(true); };
+    u.onboundary = () => window.Face?.pulse();
+    u.onend = u.onerror = () => { screen.classList.remove("talking"); window.Face?.setTalking(false); resolve(); };
     speechSynthesis.speak(u);
   });
 }
-function hush() { if ("speechSynthesis" in window) speechSynthesis.cancel(); screen.classList.remove("talking"); }
+function hush() { if ("speechSynthesis" in window) speechSynthesis.cancel(); screen.classList.remove("talking"); window.Face?.setTalking(false); }
 if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
 
 // ---------------- speech in ----------------
@@ -404,8 +418,8 @@ function toggleMic() {
     showCaption("You", (finalText + interim).trim());
   };
   rec.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") addMeta("Microphone is blocked. Allow it from the address bar, or type in the chat.", "err"); };
-  rec.onend = () => { rec = null; updateTray(); setStatus(""); const t = finalText.trim(); if (t && inCall) userSays(t); };
-  rec.start(); updateTray(); setStatus("Listening…");
+  rec.onend = () => { rec = null; window.Face?.setListening(false); updateTray(); setStatus(""); const t = finalText.trim(); if (t && inCall) userSays(t); };
+  rec.start(); window.Face?.setListening(true); updateTray(); setStatus("Listening…");
 }
 
 // ---------------- camera ----------------
