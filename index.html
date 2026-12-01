@@ -41,7 +41,7 @@ svg { display: block; }
 .home { width: 17%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
   background: radial-gradient(circle at 50% 30%, #2A2A2C, #0B0B0C 70%); box-shadow: inset 0 0 0 1.5px #2C2C2E, 0 1px 0 rgba(255,255,255,.08); }
 .home::before { content: ""; width: 32%; aspect-ratio: 1; border: 1.5px solid #6D6E72; border-radius: 22%; }
-.screen { position: relative; flex: 1; min-height: 0; margin-inline: 5cqw; overflow: clip; background: var(--black); isolation: isolate; }
+.screen { position: relative; flex: 1; min-height: 0; margin-inline: 5cqw; overflow: clip; container: screen / size; background: var(--black); isolation: isolate; }
 .statusbar { position: absolute; top: 0; left: 0; right: 0; height: 20px; z-index: 30; display: flex; align-items: center; justify-content: space-between;
   padding: 0 6px; font-size: 12px; font-weight: 600; background: rgba(0,0,0,.55); font-variant-numeric: tabular-nums; }
 .statusbar > span { flex: 1; display: flex; align-items: center; gap: 4px; }
@@ -70,7 +70,13 @@ svg { display: block; }
   animation: drift 16s ease-in-out infinite alternate; }
 .talking .photo { animation: drift 16s ease-in-out infinite alternate, nod 1.7s ease-in-out infinite; }
 canvas.photo { animation: none !important; }
-.photo.backdrop { filter: blur(28px) brightness(.75) saturate(1.1); animation: none; scale: 1.25; }
+.photo.backdrop { filter: blur(28px) brightness(.75) saturate(1.1); scale: 1.25; animation: handheld 7s ease-in-out infinite alternate; }
+@keyframes handheld { 0% { translate: -1% 0.5% } 50% { translate: 0.8% -0.6% } 100% { translate: -0.4% 1% } }
+/* While ringing his video is dark and blurred; it sharpens when he picks up. */
+/* While ringing, your own camera fills the screen (FaceTime does this); when he answers it shrinks to the corner. */
+.calling .photo, .calling canvas.photo, .calling .camoff { opacity: 0; }
+.calling .pip { bottom: 0; right: 0; width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none; background: #1C1C1E; }
+canvas.photo, .photo, .camoff { transition: filter .6s, opacity .6s; }
 @keyframes drift { from { scale: 1.02 } to { scale: 1.07 } }
 @keyframes nod { 50% { translate: 0 3px } }
 .camoff { position: absolute; inset: 0; z-index: -1; background: #1C1C1E; display: grid; place-items: center; padding-bottom: 80px; }
@@ -81,7 +87,7 @@ canvas.photo { animation: none !important; }
 @keyframes ring { from { box-shadow: 0 0 0 0 rgba(255,255,255,.45) } to { box-shadow: 0 0 0 28px rgba(255,255,255,0) } }
 
 /* ---------- call chrome ---------- */
-.top { position: absolute; top: 30px; left: 18px; right: 140px; display: flex; gap: 10px; align-items: center; z-index: 5;
+.top { position: absolute; top: 30px; left: 18px; right: 18px; display: flex; gap: 10px; align-items: center; z-index: 7;
   text-shadow: 0 1px 3px rgba(0,0,0,.5); }
 .top .monogram { width: 40px; height: 40px; font-size: 17px; flex-shrink: 0; text-shadow: none; }
 .top strong { display: block; font-size: 17px; font-weight: 600; }
@@ -92,14 +98,14 @@ canvas.photo { animation: none !important; }
 .talking .bars i:nth-child(2) { animation-delay: .15s } .talking .bars i:nth-child(3) { animation-delay: .3s }
 @keyframes bar { to { height: 100% } }
 
-.pip { position: absolute; top: 28px; right: 12px; width: 92px; aspect-ratio: 3 / 4; border-radius: 16px; overflow: hidden; z-index: 5;
+.pip { position: absolute; bottom: 118px; right: 12px; width: 92px; transition: all .45s cubic-bezier(.2,.9,.3,1); aspect-ratio: 3 / 4; border-radius: 16px; overflow: hidden; z-index: 5;
   background: #2C2C2E; display: grid; place-items: center; box-shadow: 0 4px 16px rgba(0,0,0,.4); }
 .pip video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .pip span { font-size: 12px; color: var(--label-2); }
 
 .status { position: absolute; top: 160px; left: 50%; translate: -50% 0; z-index: 5; padding: 5px 12px; border-radius: 999px; font-size: 13px;
   background: rgba(0,0,0,.45); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); white-space: nowrap; }
-.caption { position: absolute; left: 16px; right: 16px; bottom: 132px; z-index: 5; padding: 10px 14px; border-radius: 16px; text-align: center;
+.caption { position: absolute; left: 12px; right: 114px; bottom: 120px; z-index: 5; padding: 10px 14px; border-radius: 16px; text-align: center;
   font-size: 16px; background: rgba(0,0,0,.5); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); overflow-wrap: anywhere; }
 .caption b { font-weight: 600; color: var(--label-2); }
 
@@ -192,7 +198,22 @@ mark { background: rgba(255,214,10,.55); color: inherit; border-radius: 4px; pad
 .dot.ok { background: var(--green); }
 .cell .link { color: var(--blue); font-size: 16px; }
 .footnote { flex: none; color: var(--label-2); font-size: 13px; margin: -4px 14px 0; }
-.lobby-actions { margin-top: auto; display: flex; justify-content: center; padding-top: 10px; }
+.lobby-actions { margin-top: auto; display: flex; justify-content: center; padding-top: 10px; position: sticky; bottom: 0; }
+/* Small screens (the iPhone 3GS frame): tighten everything so the whole start screen fits without scrolling. */
+@container screen (max-height: 760px) {
+  .lobby { padding: 28px 12px 12px; gap: 10px; }
+  .lobby-head { gap: 2px; margin-top: 0; }
+  .lobby-head .monogram { width: 60px; height: 60px; font-size: 26px; }
+  .lobby-head h1 { font-size: 21px; margin-top: 4px; }
+  .lobby-head p { font-size: 13px; }
+  .cell { min-height: 38px; padding: 6px 12px; }
+  .cell > span, .cell > label, .cell select, .cell .link { font-size: 15px; }
+  .seg button { padding: 4px 8px; font-size: 12px; }
+  .footnote { font-size: 12px; margin-top: -2px; }
+  .lobby-actions { padding-top: 4px; }
+  .lobby-actions .ctl { font-size: 12px; }
+  .round.call { width: 54px; height: 54px; }
+}
 .lobby-actions .ctl { font-size: 13px; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
@@ -258,7 +279,7 @@ mark { background: rgba(255,214,10,.55); color: inherit; border-radius: 4px; pad
           <button type="button" class="link" id="photo-clear" hidden>Remove</button>
           <input type="file" id="photo-file" accept="image/*" hidden></span></div>
       </div>
-      <p class="footnote" id="footnote">Talk the way you normally do. When something would sound odd to a British ear, a tip drops in. Say it again the natural way to carry on.</p>
+      <p class="footnote" id="footnote">Talk your usual way. If something sounds off to a British ear, a tip pops up. Say it again to carry on.</p>
       <div class="lobby-actions"><div class="ctl"><button type="button" class="round call" id="call-btn" aria-label="Start call"></button><span>Call</span></div></div>
     </section>
   </div>
@@ -343,7 +364,7 @@ function renderPartner() {
   document.querySelectorAll("#partners button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.partner === key)));
   $("pname").textContent = $("lobby-name").textContent = p.name;
   $("lobby-sub").textContent = `FaceTime Video · ${p.place}`;
-  $("footnote").textContent = `Talk the way you normally do. When something would sound odd to ${ear()} ear, a tip drops in. Say it again the natural way to carry on.`;
+  $("footnote").textContent = `Talk your usual way. If something sounds off to ${ear()} ear, a tip pops up. Say it again to carry on.`;
   const uploaded = store.get("photo-" + key);
   $("photo-clear").hidden = !uploaded;
   const src = uploaded || `/partner-photo/${key}?t=${Date.now()}`;
@@ -602,30 +623,56 @@ function finishCoach(c) {
   partnerSays(c.reply);
 }
 
+// Ringback tone while the call rings: UK double ring for Oliver, US long ring for Jake.
+let ringing = null;
+function startRingback() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return { stop() {} };
+  const ac = new AC(), gain = ac.createGain();
+  gain.gain.value = 0; gain.connect(ac.destination);
+  const uk = partnerKey === "uk";
+  for (const f of uk ? [400, 450] : [440, 480]) { const o = ac.createOscillator(); o.frequency.value = f; o.connect(gain); o.start(); }
+  const bursts = uk ? [[0, 0.4], [0.6, 1.0]] : [[0, 2]], cycle = uk ? 3 : 6, t0 = ac.currentTime + 0.05;
+  for (let c = 0; c < 20; c++) for (const [on, off] of bursts) {
+    gain.gain.setValueAtTime(0.06, t0 + c * cycle + on);
+    gain.gain.setValueAtTime(0, t0 + c * cycle + off);
+  }
+  return { stop() { ac.close().catch(() => {}); } };
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function startCall() {
-  callId++; inCall = true; transcript = []; pending = null; activeScenario = "";
+  callId++; const id = callId;
+  inCall = true; transcript = []; pending = null; activeScenario = "";
   log.replaceChildren(h("p", "empty", "Your conversation and every tip show up here."));
   $("lobby").hidden = true; $("tray").hidden = false;
-  const t0 = Date.now();
-  $("psub").textContent = "Connecting…";
-  timerId = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); $("psub").textContent = `FaceTime · ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }, 1000);
-  startCamera();
-  setBusy(true); setStatus("Connecting…");
+  screen.classList.add("calling"); $("psub").textContent = "Calling…";
+  startCamera(); setBusy(true);
+  ringing = startRingback();
   try {
-    const r = await ask(openerPrompt());
-    setStatus("");
+    // He picks up after a few rings, or once his opening line is ready if that takes longer.
+    const [r] = await Promise.all([ask(openerPrompt()), sleep(3000 + Math.random() * 4000)]);
+    if (id !== callId) return;
+    ringing.stop(); ringing = null;
+    screen.classList.remove("calling");
+    const t0 = Date.now();
+    $("psub").textContent = "FaceTime · 00:00";
+    timerId = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); $("psub").textContent = `FaceTime · ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }, 1000);
     activeScenario = String(r.scenario || SCENARIOS[scenarioKey][1] || "A casual catch-up");
     if (scenarioKey === "random") {
       const recent = JSON.parse(store.get("recentTopics") || "[]");
       store.set("recentTopics", JSON.stringify([activeScenario, ...recent].slice(0, 6)));
     }
     addMeta("Topic: " + activeScenario);
+    await sleep(900);
+    if (id !== callId) return;
     await partnerSays(String(r.reply || "Hi! Can you hear me okay?"));
   } catch (e) { if (e.stale) return; hangUp(); $("footnote").textContent = e.message; }
 }
 
 function hangUp() {
   callId++; inCall = false; pending = null;
+  ringing?.stop(); ringing = null; screen.classList.remove("calling");
   rec?.abort(); rec = null; hush(); stopCamera(); clearInterval(timerId);
   $("psub").textContent = "FaceTime"; $("banner-slot").replaceChildren(); openSheet(false);
   $("lobby").hidden = false; caption.hidden = true; setStatus(""); setBusy(false);

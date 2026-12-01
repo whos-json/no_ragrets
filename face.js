@@ -119,7 +119,7 @@
     const talkTarget = st.talking ? 0.2 + 0.55 * Math.abs(Math.sin(t * 10.7) * Math.sin(t * 6.1 + 1.3)) + st.pulse : 0;
     st.m += (talkTarget - st.m) * 0.35;
     st.pulse *= 0.86; st.brow *= 0.95;
-    st.smile += ((st.listening ? 0.55 : st.talking ? 0.3 : 0.2) - st.smile) * 0.03;
+    st.smile += ((st.listening ? 0.1 : st.talking ? -0.35 : -0.6) - st.smile) * 0.03;
     if (t > st.nextBlink) { st.blinkAt = t; st.nextBlink = t + 2 + Math.random() * 4 + (Math.random() < 0.15 ? -1.7 : 0); }
     const bp = (t - st.blinkAt) / 0.17, bl = bp >= 0 && bp <= 1 ? Math.sin(Math.PI * bp) : 0;
 
@@ -157,9 +157,10 @@
     gl.viewport(0, 0, cw, ch);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     // Frame like a real call: the face is about half the screen wide, with eyes a little above the middle.
-    const s = Math.min((cw * 0.5) / r.faceW, (ch * 0.36) / r.faceH);
+    const s = Math.min((cw * 0.4) / r.faceW, (ch * 0.28) / r.faceH) * (1 + 0.015 * Math.sin(t * 0.21));
+    const shakeX = cw * (0.012 * Math.sin(t * 0.53) + 0.004 * Math.sin(t * 1.9)), shakeY = ch * (0.008 * Math.sin(t * 0.41 + 2) + 0.003 * Math.sin(t * 2.3));
     gl.uniform2f(gl.getUniformLocation(prog, "u_center"), r.center[0], r.center[1]);
-    gl.uniform2f(gl.getUniformLocation(prog, "u_target"), cw / 2, ch * 0.42);
+    gl.uniform2f(gl.getUniformLocation(prog, "u_target"), cw / 2 + shakeX, ch * 0.4 + shakeY);
     gl.uniform2f(gl.getUniformLocation(prog, "u_view"), cw, ch);
     gl.uniform1f(gl.getUniformLocation(prog, "u_s"), s);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf.pos); gl.bufferData(gl.ARRAY_BUFFER, out, gl.DYNAMIC_DRAW);
