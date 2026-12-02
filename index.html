@@ -351,18 +351,35 @@ async function refreshEngines() {
     b.setAttribute("aria-label", `${b.textContent.trim()}: ${b.title}`);
   });
 }
-document.querySelectorAll("#engines button").forEach((b) => b.addEventListener("click", () => { backend = b.dataset.backend; store.set("backend", backend); refreshEngines(); }));
+document.querySelectorAll("#engines button").forEach((b) => b.addEventListener("click", () => { backend = b.dataset.backend; store.set("backend", backend); refreshEngines(); prefetchOpener(); }));
 
-async function ask(prompt) {
-  const id = callId;
+async function ask(prompt, track = true) {
+  const id = track ? callId : null;
+  const stale = () => track && id !== callId;
   let res, body;
   try {
     res = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ backend, prompt }) });
     body = await res.json();
-  } catch { if (id !== callId) throw { stale: true }; throw new Error("Can't reach the app. Is start.bat still running?"); }
-  if (id !== callId) throw { stale: true };
+  } catch { if (stale()) throw { stale: true }; throw new Error("Can't reach the app. Is start.bat still running?"); }
+  if (stale()) throw { stale: true };
   if (!res.ok) throw new Error(body.error || "Something went wrong. Try again.");
   return body.data || {};
+}
+
+// ---------------- opening line, fetched ahead of the call ----------------
+// The CLI takes 10-20 s, so the opener is requested while the user is still choosing; Call then rarely waits.
+let opener = null; // { key, promise }
+function prefetchOpener() {
+  const key = `${backend}|${partnerKey}|${scenarioKey}`;
+  if (inCall || opener?.key === key) return;
+  const promise = ask(openerPrompt(), false);
+  promise.catch(() => {}); // errors surface when the call uses it
+  opener = { key, promise };
+}
+function takeOpener() {
+  prefetchOpener();
+  const p = opener.promise; opener = null;
+  return p;
 }
 
 // ---------------- partner + photo ----------------
@@ -407,7 +424,7 @@ function showPhoto(src) {
     const el = $(id); el.style.backgroundImage = src ? `url("${src}")` : ""; el.textContent = src ? "" : P().name[0];
   }
 }
-document.querySelectorAll("#partners button").forEach((b) => b.addEventListener("click", () => { partnerKey = b.dataset.partner; store.set("partner", partnerKey); renderPartner(); }));
+document.querySelectorAll("#partners button").forEach((b) => b.addEventListener("click", () => { partnerKey = b.dataset.partner; store.set("partner", partnerKey); renderPartner(); prefetchOpener(); }));
 $("photo-btn").onclick = () => $("photo-file").click();
 $("photo-clear").onclick = () => { store.set("photo-" + partnerKey, null); renderPartner(); };
 $("photo-file").onchange = async (e) => {
@@ -712,20 +729,20 @@ async function startCall() {
   screen.classList.add("calling"); $("psub").textContent = "Calling…";
   startCamera(); setBusy(true);
   ringing = startRingback();
+  const line = takeOpener();
   try {
-    // He picks up after a few rings, or once his opening line is ready if that takes longer.
-    const [r] = await Promise.all([ask(openerPrompt()), sleep(3000 + Math.random() * 4000)]);
+    await sleep(3000 + Math.random() * 2000);  // a few rings, then he picks up
     if (id !== callId) return;
     ringing.stop(); ringing = null;
     screen.classList.remove("calling"); playVideos(true);
     const t0 = Date.now();
     $("psub").textContent = "FaceTime · 00:00";
     timerId = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); $("psub").textContent = `FaceTime · ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }, 1000);
+    const [r] = await Promise.all([line, sleep(800)]);  // brief pause after picking up, longer if his line isn't ready
+    if (id !== callId) return;
     activeScenario = String(r.scenario || SCENARIOS[scenarioKey][1] || "A casual catch-up");
     if (scenarioKey === "random" && r.scenario) store.set("recentTopics", JSON.stringify([activeScenario, ...store.list("recentTopics")].slice(0, 6)));
     addMeta("Topic: " + activeScenario);
-    await sleep(900);
-    if (id !== callId) return;
     await partnerSays(String(r.reply || "Hi! Can you hear me okay?"));
   } catch (e) { if (e.stale) return; hangUp(); $("footnote").textContent = e.message; }
 }
@@ -736,6 +753,7 @@ function hangUp() {
   rec?.abort(); rec = null; hush(); stopCamera(); clearInterval(timerId); playVideos(false);
   $("psub").textContent = "FaceTime"; $("banner-slot").replaceChildren(); openSheet(false);
   $("lobby").hidden = false; caption.hidden = true; setStatus(""); setBusy(false);
+  prefetchOpener();
 }
 
 // ---------------- wiring ----------------
@@ -754,7 +772,7 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "Space" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && inCall && !/^(INPUT|SELECT|BUTTON|TEXTAREA)$/.test(document.activeElement?.tagName)) { e.preventDefault(); toggleMic(); }
 });
 for (const [k, [label]] of Object.entries(SCENARIOS)) { const o = h("option", null, label); o.value = k; $("scenario").append(o); }
-$("scenario").onchange = (e) => { scenarioKey = e.target.value; };
+$("scenario").onchange = (e) => { scenarioKey = e.target.value; prefetchOpener(); };
 
 // On phones the on-screen keyboard shrinks the visible area; keep the chat composer above it.
 if (window.visualViewport) visualViewport.addEventListener("resize", () => {
@@ -762,7 +780,7 @@ if (window.visualViewport) visualViewport.addEventListener("resize", () => {
 });
 
 $("tray").hidden = true;
-renderPartner(); updateTray(); setBusy(false); refreshEngines();
+renderPartner(); updateTray(); setBusy(false); refreshEngines(); prefetchOpener();
 </script>
 </body>
 </html>
